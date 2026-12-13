@@ -49,3 +49,9 @@ var migrationQueries003 = []string{
 							user_id INTEGER NOT NULL,
 							expires_at INTEGER NOT NULL)`,
 }
+
+var migrationQueries004 = []string{
+	`CREATE TABLE user_apns_location_tokens (id INTEGER PRIMARY KEY,
+											 user_id INTEGER NOT NULL,
+											 token TEXT NOT NULL)`,
+}

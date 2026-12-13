@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -91,6 +92,20 @@ func (api httpAPI) addAPNSToken(w http.ResponseWriter, r *http.Request) {
 	sendSuccess(w, nil)
 }
 
+func (api httpAPI) deleteAPNSLocationToken(w http.ResponseWriter, r *http.Request) {
+	userID := userIDFromContext(r.Context())
+
+	token := mux.Vars(r)["token"]
+
+	err := api.db.DeleteAPNSLocationTokenOfUser(r.Context(), userID, token)
+	if err != nil {
+		sendInternalErr(w, err)
+		return
+	}
+
+	sendSuccess(w, nil)
+}
+
 func (api httpAPI) deleteAPNSToken(w http.ResponseWriter, r *http.Request) {
 	userID := userIDFromContext(r.Context())
 
@@ -98,6 +113,32 @@ func (api httpAPI) deleteAPNSToken(w http.ResponseWriter, r *http.Request) {
 
 	err := api.db.DeleteAPNSTokenOfUser(userID, token)
 	if err != nil {
+		sendInternalErr(w, err)
+		return
+	}
+
+	sendSuccess(w, nil)
+}
+
+// upsertAPNSLocationToken handles POST /users/me/apns-location-tokens. It
+// associates a location token with a user.
+func (api httpAPI) upsertAPNSLocationToken(w http.ResponseWriter, r *http.Request) {
+	body := struct {
+		Token string `json:"token"`
+	}{}
+	err := json.NewDecoder(r.Body).Decode(&body)
+	if err != nil {
+		sendBadReq(w, "unable to decode body: "+err.Error())
+		return
+	}
+
+	if len(body.Token) == 0 {
+		sendBadReq(w, "missing 'token' field")
+		return
+	}
+
+	userID := userIDFromContext(r.Context())
+	if err := api.db.UpsertAPNSLocationToken(r.Context(), body.Token, userID); err != nil {
 		sendInternalErr(w, err)
 		return
 	}
@@ -141,6 +182,45 @@ func sendAPNSMessage(db sqlite.DB, userID int64, payload interface{}) {
 				}
 			} else {
 				log.Error().Int64("userId", userID).Str("reason", resp.Reason).Msg("APNS push failure reason")
+			}
+		}
+	}
+}
+
+// sendAPNSLocationPush sends payload as a location push to the user's iOS
+// devices.
+func sendAPNSLocationPush(db sqlite.DB, userID int64, payload interface{}) {
+	tokens, err := db.APNSLocationTokensRaw(userID)
+	if err != nil {
+		log.Err(err).Msg("db.APNSLocationTokensRaw")
+		return
+	}
+
+	if len(tokens) == 0 {
+		return
+	}
+	n := &apns2.Notification{
+		Topic:    "xyz.zood.michael.location-query",
+		Priority: apns2.PriorityHigh,
+		PushType: apns2.PushTypeLocation,
+		Payload:  map[string]interface{}{"data": payload},
+	}
+
+	for _, t := range tokens {
+		n.DeviceToken = t
+		resp, err := apnsClient.Push(n)
+		if err != nil {
+			log.Err(err).Int64("userId", userID).Str("token", t).Msg("sending an APNS location push")
+			continue
+		}
+		if !resp.Sent() {
+			if resp.Reason == apns2.ReasonUnregistered || resp.Reason == apns2.ReasonBadDeviceToken {
+				err = db.DeleteAPNSLocationToken(context.Background(), t)
+				if err != nil {
+					log.Err(err).Msg("deleting an apns location token")
+				}
+			} else {
+				log.Error().Int64("userId", userID).Str("reason", resp.Reason).Msg("APNS location push failure reason")
 			}
 		}
 	}

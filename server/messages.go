@@ -69,8 +69,12 @@ func (api httpAPI) sendMessageToUserHandler(w http.ResponseWriter, r *http.Reque
 
 	sendSuccess(w, nil)
 
+	// If a message might be a location refresh request from a friend, mark the
+	// push message as such, so if the push needs to go to iOS, we also send a
+	// location push.
+	locationQuery := body.Urgent && body.Transient && sessionUserID != userID
 	go func() {
-		pushMessageToUser(api.db, api.fcm, msg, userID, body.Urgent)
+		pushMessageToUser(api.db, api.fcm, msg, userID, body.Urgent, locationQuery)
 	}()
 }
 
@@ -176,7 +180,7 @@ func (api httpAPI) deleteMessageHandler(w http.ResponseWriter, r *http.Request) 
 	sendSuccess(w, nil)
 }
 
-func pushMessageToUser(db sqlite.DB, fbClient *messaging.Client, msg Message, userID int64, urgent bool) {
+func pushMessageToUser(db sqlite.DB, fbClient *messaging.Client, msg Message, userID int64, urgent, isLocationQuery bool) {
 	msgMap := map[string]string{
 		"id":          strconv.FormatInt(msg.ID, 10),
 		"cipher_text": msg.CipherText.Base64(),
@@ -203,6 +207,9 @@ func pushMessageToUser(db sqlite.DB, fbClient *messaging.Client, msg Message, us
 	if len(buf) <= 3584 {
 		sendFirebaseMessage(db, fbClient, userID, msgMap, urgent)
 		sendAPNSMessage(db, userID, msgMap)
+		if isLocationQuery {
+			sendAPNSLocationPush(db, userID, msgMap)
+		}
 		return
 	}
 

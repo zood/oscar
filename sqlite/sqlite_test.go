@@ -123,6 +123,8 @@ func TestDeleteUser(t *testing.T) {
 	verificationToken := "verification-token"
 	userID, err := db.InsertUser(user, &verificationToken)
 	require.NoError(t, err)
+	err = db.UpsertAPNSLocationToken(t.Context(), "location-token", userID)
+	require.NoError(t, err)
 
 	err = db.DeleteUser(t.Context(), userID)
 	require.NoError(t, err)
@@ -130,6 +132,10 @@ func TestDeleteUser(t *testing.T) {
 	actualUser, err := db.User(user.Username)
 	require.NoError(t, err)
 	require.Nil(t, actualUser)
+
+	locationTokens, err := db.APNSLocationTokensRaw(userID)
+	require.NoError(t, err)
+	require.Empty(t, locationTokens)
 }
 
 func TestDisavowEmail(t *testing.T) {

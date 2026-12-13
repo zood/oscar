@@ -154,6 +154,8 @@ func newOscarRouter(api httpAPI) http.Handler {
 	v1.HandleFunc("/users/me", sessionHandler(api.db, api.deleteUser)).Methods(http.MethodDelete, http.MethodOptions)
 	v1.Handle("/users/me/apns-tokens", sessionHandler(api.db, api.addAPNSToken)).Methods(http.MethodPost, http.MethodOptions)
 	v1.Handle("/users/me/apns-tokens/{token}", sessionHandler(api.db, api.deleteAPNSToken)).Methods(http.MethodDelete, http.MethodOptions)
+	v1.Handle("/users/me/apns-location-tokens", sessionHandler(api.db, api.upsertAPNSLocationToken)).Methods(http.MethodPost, http.MethodOptions)
+	v1.Handle("/users/me/apns-location-tokens/{token}", sessionHandler(api.db, api.deleteAPNSLocationToken)).Methods(http.MethodDelete, http.MethodOptions)
 	v1.Handle("/users/me/fcm-tokens", sessionHandler(api.db, api.addFCMTokenHandler)).Methods(http.MethodPost, http.MethodOptions)
 	v1.Handle("/users/me/fcm-tokens/{token}", sessionHandler(api.db, api.deleteFCMTokenHandler)).Methods(http.MethodDelete, http.MethodOptions)
 	v1.Handle("/users/me/backup", sessionHandler(api.db, api.retrieveBackupHandler)).Methods(http.MethodGet, http.MethodOptions)

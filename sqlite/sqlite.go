@@ -25,6 +25,7 @@ const (
 	tableSessions                = "sessions"
 	tableTickets                 = "tickets"
 	tableUserAPNSTokens          = "user_apns_tokens"
+	tableUserAPNSLocationTokens  = "user_apns_location_tokens"
 	tableUserFCMTokens           = "user_fcm_tokens"
 	tableUsers                   = "users"
 )
@@ -72,10 +73,18 @@ func New(dsn string) (*DB, error) {
 				return nil, err
 			}
 		}
+		fallthrough
 	case 3:
+		for _, q := range migrationQueries004 {
+			_, err := tx.Exec(q)
+			if err != nil {
+				return nil, err
+			}
+		}
+	case 4:
 		// database schema is up to date. nothing to do.
 	}
-	db.setSchemaVersion(tx, 3)
+	db.setSchemaVersion(tx, 4)
 
 	err = tx.Commit()
 	if err != nil {
@@ -211,7 +220,7 @@ func (db DB) DeleteUser(ctx context.Context, userID int64) error {
 	// these other tables can be cleaned just by filtering on the user_id
 	easyTables := []string{
 		tableEmailVerificationTokens, tableSessionChallenges,
-		tableUserAPNSTokens, tableUserFCMTokens,
+		tableUserAPNSTokens, tableUserAPNSLocationTokens, tableUserFCMTokens,
 		tableTickets, tableSessions,
 	}
 	for _, table := range easyTables {
